@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +29,14 @@ void main() {
     copy.pages.first.marks.first.points.add(const Offset(30, 40));
     expect(restored.pages.first.marks.first.points.length, 1);
     expect(copy.id, isNot(restored.id));
+  });
+  test('Paper template changes invalidate the cached paper layer', () {
+    final sheet = Sheet(paper: 'Dots');
+    final previous = PagePainter(sheet, paperOnly: true);
+    sheet.paper = 'Engineering';
+    final updated = PagePainter(sheet, paperOnly: true);
+
+    expect(updated.shouldRepaint(previous), isTrue);
   });
   testWidgets('Library search and notebook creation', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -79,8 +88,23 @@ void main() {
           w.painter is PagePainter &&
           (w.painter as PagePainter).paperOnly,
     );
-    final origin = tester.getTopLeft(paper);
-    await tester.dragFrom(origin + const Offset(40, 40), const Offset(100, 70));
+    var origin = tester.getTopLeft(paper);
+    final finger = await tester.startGesture(
+      origin + const Offset(40, 40),
+      kind: PointerDeviceKind.touch,
+    );
+    await finger.moveBy(const Offset(20, 10));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(note.pages.first.marks, isEmpty);
+
+    origin = tester.getTopLeft(paper);
+    final stylus = await tester.startGesture(
+      origin + const Offset(40, 40),
+      kind: PointerDeviceKind.stylus,
+    );
+    await stylus.moveBy(const Offset(100, 70));
+    await stylus.up();
     await tester.pumpAndSettle();
     expect(note.pages.first.marks.length, 1);
     await tester.tap(find.byTooltip('Undo'));
@@ -89,12 +113,15 @@ void main() {
     await tester.tap(find.byTooltip('Redo'));
     await tester.pumpAndSettle();
     expect(note.pages.first.marks.length, 1);
-    await tester.tap(find.text('Notes'));
+    await tester.tap(find.byTooltip('More notebook actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open typed notes'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byWidgetPredicate((w) => w is TextField && w.maxLines == null),
       'A saved thought',
     );
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(note.body, 'A saved thought');
     expect(saves, greaterThan(0));
@@ -115,4 +142,3 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
-

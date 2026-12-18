@@ -9,6 +9,11 @@ class Mark {
   bool bold;
   List<Offset> points;
   List<double> pressures;
+  List<int> timestampsMs;
+  List<double> tilts;
+  String inputKind;
+  double opacity, smoothing, nibAngle, taper;
+  bool pressureSensitive;
   String? image;
   Mark(
     this.tool,
@@ -21,7 +26,17 @@ class Mark {
     this.textWidth = 200,
     this.bold = false,
     List<double>? pressures,
-  }) : pressures = pressures ?? [];
+    List<int>? timestampsMs,
+    List<double>? tilts,
+    this.inputKind = 'stylus',
+    this.opacity = 1,
+    this.smoothing = .2,
+    this.nibAngle = 45,
+    this.taper = .12,
+    this.pressureSensitive = true,
+  }) : pressures = pressures ?? [],
+       timestampsMs = timestampsMs ?? [],
+       tilts = tilts ?? [];
   Map<String, dynamic> toJson() => {
     'tool': tool,
     'color': color,
@@ -30,6 +45,14 @@ class Mark {
     'text': text,
     'image': image,
     'pressures': pressures,
+    'timestampsMs': timestampsMs,
+    'tilts': tilts,
+    'inputKind': inputKind,
+    'opacity': opacity,
+    'smoothing': smoothing,
+    'nibAngle': nibAngle,
+    'taper': taper,
+    'pressureSensitive': pressureSensitive,
     'fontSize': fontSize,
     'textWidth': textWidth,
     'bold': bold,
@@ -49,6 +72,18 @@ class Mark {
     pressures: (j['pressures'] as List? ?? [])
         .map((v) => (v as num).toDouble())
         .toList(),
+    timestampsMs: (j['timestampsMs'] as List? ?? [])
+        .map((v) => (v as num).toInt())
+        .toList(),
+    tilts: (j['tilts'] as List? ?? [])
+        .map((v) => (v as num).toDouble())
+        .toList(),
+    inputKind: j['inputKind'] ?? 'stylus',
+    opacity: (j['opacity'] as num? ?? 1).toDouble(),
+    smoothing: (j['smoothing'] as num? ?? .2).toDouble(),
+    nibAngle: (j['nibAngle'] as num? ?? 45).toDouble(),
+    taper: (j['taper'] as num? ?? .12).toDouble(),
+    pressureSensitive: j['pressureSensitive'] ?? true,
   );
   Mark copy() => Mark.fromJson(toJson());
 }
@@ -87,6 +122,9 @@ class Notebook {
   int color;
   bool favorite, trashed;
   DateTime updated;
+  double? zoomScale;
+  // Normalized viewport translation fractions, stable across window sizes.
+  double zoomX, zoomY;
   List<Sheet> pages;
   Notebook({
     required this.id,
@@ -98,6 +136,9 @@ class Notebook {
     this.favorite = false,
     this.trashed = false,
     DateTime? updated,
+    this.zoomScale,
+    this.zoomX = 0,
+    this.zoomY = 0,
     List<Sheet>? pages,
   }) : updated = updated ?? DateTime.now(),
        pages = pages ?? [Sheet()];
@@ -111,6 +152,9 @@ class Notebook {
     'favorite': favorite,
     'trashed': trashed,
     'updated': updated.toIso8601String(),
+    'zoomScale': zoomScale,
+    'zoomX': zoomX,
+    'zoomY': zoomY,
     'pages': pages.map((p) => p.toJson()).toList(),
   };
   factory Notebook.fromJson(Map<String, dynamic> j) => Notebook(
@@ -123,6 +167,9 @@ class Notebook {
     favorite: j['favorite'],
     trashed: j['trashed'],
     updated: DateTime.parse(j['updated']),
+    zoomScale: (j['zoomScale'] as num?)?.toDouble(),
+    zoomX: (j['zoomX'] as num? ?? 0).toDouble(),
+    zoomY: (j['zoomY'] as num? ?? 0).toDouble(),
     pages: (j['pages'] as List).map((p) => Sheet.fromJson(p)).toList(),
   );
   Notebook duplicate() => Notebook.fromJson(jsonDecode(jsonEncode(toJson())))

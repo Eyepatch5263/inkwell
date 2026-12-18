@@ -7,7 +7,6 @@ import 'editor.dart';
 import 'workspace.dart';
 import 'design.dart';
 
-
 class InkwellApp extends StatelessWidget {
   const InkwellApp({super.key});
   @override
@@ -26,6 +25,10 @@ class Library extends StatefulWidget {
 }
 
 class _LibraryState extends State<Library> {
+  static const String _legacyStorageKey = 'inkwell.v1';
+  static const String _indexStorageKey = 'inkwell.v2.index';
+  static String _notebookStorageKey(String id) => 'inkwell.v2.notebook.$id';
+
   List<Notebook> notes = [];
   String section = 'All notes', query = '', sort = 'Recent';
   bool ready = false;
@@ -40,33 +43,48 @@ class _LibraryState extends State<Library> {
   Future<void> load() async {
     try {
       final p = await SharedPreferences.getInstance();
-      final raw = p.getString('inkwell.v1');
-      notes = raw == null
-          ? [
-              Notebook(
-                id: 'welcome',
-                title: 'A little room for big ideas',
-                favorite: true,
-                body:
-                    'Welcome to Inkwell.\n\nA quieter place to think, write, and make connections.\n\nOpen the canvas to sketch your next idea.',
-              ),
-              Notebook(
-                id: 'design',
-                title: 'Design things that feel good',
-                folder: 'Work',
-                color: 0xFFE5A46E,
-                body:
-                    'The best interfaces give ideas space to breathe.\n\nExplore → Sketch → Refine',
-              ),
-              Notebook(
-                id: 'learning',
-                title: 'Things I’m learning',
-                folder: 'Study',
-                color: 0xFF74A79B,
-                body: 'Stay curious. Ask better questions. Connect the dots.',
-              ),
-            ]
-          : (jsonDecode(raw) as List).map((j) => Notebook.fromJson(j)).toList();
+      final index = p.getString(_indexStorageKey);
+      if (index != null) {
+        final ids = (jsonDecode(index) as List).cast<String>();
+        final restored = <Notebook>[];
+        for (final id in ids) {
+          final raw = p.getString(_notebookStorageKey(id));
+          if (raw == null) throw StateError('Missing saved notebook: $id');
+          restored.add(Notebook.fromJson(jsonDecode(raw)));
+        }
+        notes = restored;
+      } else {
+        final raw = p.getString(_legacyStorageKey);
+        notes = raw == null
+            ? [
+                Notebook(
+                  id: 'welcome',
+                  title: 'A little room for big ideas',
+                  favorite: true,
+                  body:
+                      'Welcome to Inkwell.\n\nA quieter place to think, write, and make connections.\n\nOpen the canvas to sketch your next idea.',
+                ),
+                Notebook(
+                  id: 'design',
+                  title: 'Design things that feel good',
+                  folder: 'Work',
+                  color: 0xFFE5A46E,
+                  body:
+                      'The best interfaces give ideas space to breathe.\n\nExplore → Sketch → Refine',
+                ),
+                Notebook(
+                  id: 'learning',
+                  title: 'Things I’m learning',
+                  folder: 'Study',
+                  color: 0xFF74A79B,
+                  body: 'Stay curious. Ask better questions. Connect the dots.',
+                ),
+              ]
+            : (jsonDecode(raw) as List)
+                  .map((j) => Notebook.fromJson(j))
+                  .toList();
+        if (raw != null) await _writeLibrary(p, removeLegacy: false);
+      }
     } catch (e) {
       error = 'Could not read saved notes. Reload before making changes.';
     }
@@ -74,14 +92,52 @@ class _LibraryState extends State<Library> {
   }
 
   Future<void> save() {
-    final data = jsonEncode(notes.map((n) => n.toJson()).toList());
     pending = pending.catchError((Object _) {}).then((_) async {
       final p = await SharedPreferences.getInstance();
-      if (!await p.setString('inkwell.v1', data)) {
-        throw Exception('Storage failed');
-      }
+      await _writeLibrary(p);
     });
     return pending;
+  }
+
+  Future<void> saveNotebook(Notebook notebook) {
+    pending = pending.catchError((Object _) {}).then((_) async {
+      final p = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(notebook.toJson());
+      if (!await p.setString(_notebookStorageKey(notebook.id), encoded)) {
+        throw Exception('Notebook storage failed');
+      }
+      final index = jsonEncode(notes.map((note) => note.id).toList());
+      if (!await p.setString(_indexStorageKey, index)) {
+        throw Exception('Notebook index storage failed');
+      }
+      await p.remove(_legacyStorageKey);
+    });
+    return pending;
+  }
+
+  Future<void> _writeLibrary(
+    SharedPreferences p, {
+    bool removeLegacy = true,
+  }) async {
+    final ids = notes.map((note) => note.id).toList();
+    for (final note in notes) {
+      if (!await p.setString(
+        _notebookStorageKey(note.id),
+        jsonEncode(note.toJson()),
+      )) {
+        throw Exception('Notebook storage failed');
+      }
+    }
+    if (!await p.setString(_indexStorageKey, jsonEncode(ids))) {
+      throw Exception('Notebook index storage failed');
+    }
+    final keep = ids.map(_notebookStorageKey).toSet();
+    for (final key in p.getKeys().where(
+      (key) => key.startsWith('inkwell.v2.notebook.') && !keep.contains(key),
+    )) {
+      await p.remove(key);
+    }
+    if (removeLegacy) await p.remove(_legacyStorageKey);
   }
 
   Future<void> persist() async {
@@ -102,7 +158,7 @@ class _LibraryState extends State<Library> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => Editor(note: n, onSave: save),
+        builder: (_) => Editor(note: n, onSave: () => saveNotebook(n)),
       ),
     );
     if (mounted) setState(() {});
@@ -285,4 +341,3 @@ class _LibraryState extends State<Library> {
     },
   );
 }
-

@@ -1,6 +1,6 @@
 # Inkwell
 
-A Flutter notes app inspired by handwriting-first notebooks, with an original warm ivory, terracotta, and peach interface, editorial typography, patterned notebook covers, and a floating mobile navigation bar. Android, web and Windows projects are included.
+Inkwell is a Flutter notebook app with a warm ivory, terracotta, and peach visual style. This pass prioritizes a tablet-first, stylus-led writing workspace; the existing library and marketplace experience are intentionally left for a later phase. Android, web, and Windows project scaffolding is included.
 
 ## Run
 
@@ -9,64 +9,47 @@ flutter pub get
 flutter run
 ```
 
-For a browser: `flutter run -d chrome`. For Android: connect a device with USB debugging enabled and run `flutter run`, or build with `flutter build apk --debug`. Production distribution needs your own signing key and release configuration.
+For a browser, use `flutter run -d chrome`. For Android, connect a device with USB debugging enabled and run `flutter run`, or build with `flutter build apk --debug`. Production distribution needs your own signing key and release configuration.
 
-## Implemented
+## Editor capabilities
 
-- Responsive notebook library, searchable titles/text/folders, recent/alphabetical sorting.
-- Named folders when creating notebooks, favorites, duplication, trash and restore.
-- Multiple canvas pages, dot/line/grid/blank/Cornell templates.
-- Pen and pencil with stylus pressure samples; adjustable colors and stroke width.
-- Highlighter, whole-object eraser, selection/moving/deleting objects.
-- Lines, arrows, rectangles, ellipses, 3-column/4-row tables, opaque study tape.
-- Canvas text, sticky notes, image insertion, typed notebook text.
-- Undo/redo (60 snapshots per active page), zoom/pan mode, zoom reset.
-- Stylus-only mode to ignore touch drawing; this is not hardware-level palm detection.
-- Local autosave with save status, JSON backup export and additive backup import.
-- PDF import as page backgrounds, annotations, multi-page PDF export/printing.
-
-## Use
-
-Create a notebook with New notebook on desktop or the peach + button on phones. Choose its folder and cover color. Use Folders in the phone navigation bar to open all collections and Trash. Choose a tool from the horizontally scrollable palette. Select an object by tapping its bounds, then drag it or use Delete. Eraser removes entire objects whose bounds it touches. Pan mode enables dragging and pinch zoom; switch back to a drawing tool to write. Add pages using the bottom bar. Notes switches to a plain-text editor. PDF controls are in the top bar; backup controls are in the library's three-dot menu.
+- Immersive canvas with compact toolbars, document information, distraction-free mode, a page navigator, and floating page/zoom controls.
+- Stylus-only inking by default. Finger input does not create marks and remains available for viewport navigation. An inverted stylus can invoke the eraser where the platform reports that pointer kind; this is not hardware-level palm rejection.
+- Document-space writing on a transformed viewport, pinch navigation, zoom from 25% to 500%, fit-to-width, fit-page, reset, and remembered zoom/translation per notebook.
+- Distinct renderer behavior for natural pen, ballpoint, fountain, calligraphy, pencil, brush, and translucent highlighter strokes. Captured strokes retain pressure, tilt, pointer kind, timestamp, opacity, smoothing, nib-angle, and taper metadata when supplied.
+- Swept-capsule partial erasing clips stroke segments continuously, splits retained fragments, and interpolates aligned pressure, timestamp, and tilt samples. Whole-stroke erasing is a selectable alternative. The cursor and radius setting are visible.
+- Separate paper and ink paint layers, active-stroke/interaction repaint notifications, and repaint boundaries around stable layers.
+- Blank, ruled, dotted, grid, graph, engineering, Cornell, isometric, music, cream, and dark paper appearances. Paper choices do not change the app theme.
+- Multiple notebook pages, page add/duplicate/delete, shapes and tables, text/sticky-note objects, image insertion, PDF page import, and PDF export/printing.
+- Page-local undo/redo snapshots and incremental autosave. Existing `inkwell.v1` libraries are migrated to an index plus per-notebook records while retaining the legacy source until the new index and records are written.
 
 ## Current limits
 
-This is a working local-first starter, not complete Notewise feature parity. It does not yet include cloud accounts/sync, real-time collaboration, OCR/handwriting recognition, audio recording/transcription, AI tools, rich-text document editing, freeform polygon lasso, object resizing/rotation, editable table cells, scanned-document perspective correction, advanced brushes, a laser pointer, or a calibrated ruler.
+This is not complete Notewise/Goodnotes parity. It does not yet provide a pixel-mask eraser, eraser layer filters, freeform lasso, resize/rotate handles, cross-page selection, shape recognition, ruler/protractor, editable text formatting, custom pressure curves, configurable pen presets, color/paper spacing controls, double-tap zoom, or a continuous scrolling/virtualized page stack. Pen rendering uses vector approximations and stored stroke samples; no frame-rate benchmark is claimed. Hardware palm rejection and stylus-button support depend on operating-system and browser APIs and are not guaranteed.
 
-Local data is stored as JSON through shared_preferences, including embedded images. It is suitable for a small personal library, not a production database for large notebooks. Browser data can be lost when site storage is cleared. Export backups regularly. A production version should use transactional database storage and separate attachment files. No encryption or cloud backup is provided.
+The marketplace has not been redesigned in this editor-first phase. No cloud accounts, sync, collaboration, OCR, handwriting recognition, audio capture, or AI features are provided.
 
-PDF imports are rasterized and limited to the first 20 pages per file at 85 DPI. PDF text is not searchable after import. Image imports are limited to 8 MB. Platform support for PDF rasterization/printing depends on the printing plugin and browser; errors are surfaced in the UI. Exported canvases are raster images. The plain-text PDF appendix uses the PDF package's default fonts, so non-Latin text may need embedded Unicode fonts. PDF/device integrations require manual validation on your target device.
+Local data is stored as JSON records through `shared_preferences`, including embedded images and rasterized PDF pages. It is suitable for a small personal library, not a production database for very large notebooks. Browser data can be lost when site storage is cleared. Export backups regularly. No encryption or cloud backup is provided.
 
-Undo history resets when changing pages or closing a notebook. Study tape is a colored rectangle: select/move or erase it to reveal underlying content. Text objects cannot yet be edited in place. Selected object outlines are excluded from PDF export.
+PDF imports are rasterized and limited to the first 20 pages per file at 85 DPI; imported text is not searchable. Image imports are limited to 8 MB. Platform support for PDF rasterization and printing depends on the printing plugin. Exported canvas pages are raster images. Undo history resets when changing pages or closing a notebook. Text objects are not editable in place after placement.
 
-## Source
+## Tests and source map
 
-- `lib/app.dart`: notebook creation, import/export, persistence.
-- `lib/workspace.dart`: responsive library, sidebar, cover cards, and mobile navigation.
-- `lib/design.dart`: shared visual system, bundled typography, original cover artwork.
-- `lib/editor.dart`: editor, pointer input, tools, painting, PDFs.
-- `lib/models.dart`: serializable notebook/page/mark models.
-- `test/widget_test.dart`: serialization, creation/search, canvas history, saving and responsive layout tests.
-
-The image package is pinned to 4.5.4 because the dependency resolver selected an incompatible newer image/archive combination with this installed Flutter SDK.
-
-## Design references and assets
-
-The redesigned interface takes general inspiration from Dribbble's Android UI collection, Paperpillar's Minimal Note Taking App, and Valeria's Notes Mobile App. All interface illustrations and notebook patterns are original Flutter drawings; no Dribbble artwork is included.
-
-- https://dribbble.com/tags/android-ui
-- https://dribbble.com/shots/26752071-Minimal-Note-Taking-App
-- https://dribbble.com/shots/21565084-Notes-Mobile-App
-
-Manrope and DM Serif Display are bundled locally under the SIL Open Font License. License files are included in `assets/fonts/`. The app does not fetch fonts at runtime.
-
-## Validation and previews
-
-`flutter test` runs the workflow tests. To render real Flutter screenshots of the phone library, desktop library, and canvas editor:
+Run the automated checks with:
 
 ```sh
-flutter test --dart-define=RENDER_PREVIEWS=true --update-goldens
+flutter analyze
+flutter test
 ```
 
-The screenshot cases are skipped during normal test runs. Their PNGs are previews, not separate app mockups. Test coverage includes JSON serialization, independent notebook copies, notebook creation/search, drawing undo/redo, typed note saving, and phone layouts. Native PDF, file-picker, printing and stylus hardware behavior still need validation on physical devices.
+Tests cover notebook serialization and copying, legacy storage migration, paper-layer cache invalidation, eraser clipping/metadata, notebook creation and search, drawing undo/redo, typed-note saving, and responsive layouts. Stylus hardware, native PDF, file-picker, and printing behavior still need validation on target devices.
 
+- `lib/app.dart`: notebook library, persistence migration, import/export, and per-notebook writes.
+- `lib/workspace.dart`: responsive notebook library and existing marketplace entry point.
+- `lib/editor.dart`: editor layout, pointer input, transformations, tool controls, and PDF workflows.
+- `lib/canvas_painter.dart`: paper and ink painters, vector pen rendering, and interaction overlays.
+- `lib/ink_eraser.dart`: continuous vector erasing and stroke-fragment interpolation.
+- `lib/models.dart`: serializable notebook, page, and stroke models.
+- `test/ink_eraser_test.dart`, `test/storage_migration_test.dart`, and `test/widget_test.dart`: geometry, migration, and widget coverage.
+
+The `image` dependency is pinned to 4.5.4 because a newer resolver-selected image/archive combination was incompatible with the Flutter SDK used by the project.

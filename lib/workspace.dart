@@ -573,7 +573,13 @@ class NotebookWorkspace extends StatelessWidget {
                                                         CrossAxisAlignment.end,
                                                     children: [
                                                       Text(
-                                                        '${notes.where((n) => !n.trashed).length.toString().padLeft(2, '0')}',
+                                                        notes
+                                                            .where(
+                                                              (n) => !n.trashed,
+                                                            )
+                                                            .length
+                                                            .toString()
+                                                            .padLeft(2, '0'),
                                                         style: const TextStyle(
                                                           fontSize: 48,
                                                           fontWeight:
