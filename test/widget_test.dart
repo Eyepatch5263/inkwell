@@ -82,12 +82,26 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byTooltip('Ink color'), findsNWidgets(6));
+    final widthButton = find.byTooltip('Adjust stroke width for Pen');
+    await tester.ensureVisible(widthButton);
+    await tester.tap(widthButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Pen stroke width'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
     final paper = find.byWidgetPredicate(
       (w) =>
           w is CustomPaint &&
           w.painter is PagePainter &&
           (w.painter as PagePainter).paperOnly,
     );
+    final canvas = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer),
+    );
+    final viewport = canvas.transformationController!;
+    final initialTransform = viewport.value.clone();
     var origin = tester.getTopLeft(paper);
     final finger = await tester.startGesture(
       origin + const Offset(40, 40),
@@ -97,8 +111,13 @@ void main() {
     await finger.up();
     await tester.pumpAndSettle();
     expect(note.pages.first.marks, isEmpty);
+    expect(
+      viewport.value.entry(1, 3),
+      greaterThan(initialTransform.entry(1, 3)),
+    );
 
     origin = tester.getTopLeft(paper);
+    final beforeWriting = viewport.value.clone();
     final stylus = await tester.startGesture(
       origin + const Offset(40, 40),
       kind: PointerDeviceKind.stylus,
@@ -107,6 +126,21 @@ void main() {
     await stylus.up();
     await tester.pumpAndSettle();
     expect(note.pages.first.marks.length, 1);
+    expect(viewport.value.entry(0, 3), beforeWriting.entry(0, 3));
+    expect(viewport.value.entry(1, 3), beforeWriting.entry(1, 3));
+    expect(
+      viewport.value.getMaxScaleOnAxis(),
+      beforeWriting.getMaxScaleOnAxis(),
+    );
+
+    final beforeFit = viewport.value.getMaxScaleOnAxis();
+    origin = tester.getTopLeft(paper);
+    final fitPoint = origin + const Offset(35, 35);
+    await tester.tapAt(fitPoint);
+    await tester.tapAt(fitPoint);
+    await tester.pumpAndSettle();
+    expect(viewport.value.getMaxScaleOnAxis(), lessThan(beforeFit));
+
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
     expect(note.pages.first.marks, isEmpty);
@@ -127,6 +161,56 @@ void main() {
     expect(saves, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'Canvas advances to existing pages and appends on downward navigation',
+    (tester) async {
+      tester.view.physicalSize = const Size(1100, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final note = Notebook(
+        id: 'pages',
+        title: 'Pages',
+        pages: [Sheet(), Sheet()],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Editor(note: note, onSave: () async {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final paper = find.byWidgetPredicate(
+        (w) =>
+            w is CustomPaint &&
+            w.painter is PagePainter &&
+            (w.painter as PagePainter).paperOnly,
+      );
+
+      Future<void> swipeToNextPage() async {
+        final origin = tester.getTopLeft(paper);
+        final gesture = await tester.startGesture(
+          origin + const Offset(45, 110),
+          kind: PointerDeviceKind.touch,
+        );
+        for (var step = 0; step < 14; step++) {
+          await gesture.moveBy(const Offset(0, -50));
+          await tester.pump();
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      await swipeToNextPage();
+      expect(note.pages.length, 2);
+      expect(find.text('2 / 2'), findsOneWidget);
+
+      await swipeToNextPage();
+      expect(note.pages.length, 3);
+      expect(find.text('3 / 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('Phone library and editor have no layout errors', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);

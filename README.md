@@ -15,7 +15,8 @@ For a browser, use `flutter run -d chrome`. For Android, connect a device with U
 
 - Immersive canvas with compact toolbars, document information, distraction-free mode, a page navigator, and floating page/zoom controls.
 - Stylus-only inking by default. Finger input does not create marks and remains available for viewport navigation. An inverted stylus can invoke the eraser where the platform reports that pointer kind; this is not hardware-level palm rejection.
-- Document-space writing on a transformed viewport, pinch navigation, zoom from 25% to 500%, fit-to-width, fit-page, reset, and remembered zoom/translation per notebook.
+- Document-space writing on a transformed viewport, pinch navigation, zoom from 25% to 500%, fit-to-width, fit-page, double-tap fit, reset, and remembered zoom/translation per notebook. Stylus writing does not pan the viewport; fingers remain available for navigation.
+- Pen colors and per-tool stroke-width controls live alongside the tool selector. Navigating past the bottom of a page advances to the next page or appends a blank page automatically.
 - Distinct renderer behavior for natural pen, ballpoint, fountain, calligraphy, pencil, brush, and translucent highlighter strokes. Captured strokes retain pressure, tilt, pointer kind, timestamp, opacity, smoothing, nib-angle, and taper metadata when supplied.
 - Swept-capsule partial erasing clips stroke segments continuously, splits retained fragments, and interpolates aligned pressure, timestamp, and tilt samples. Whole-stroke erasing is a selectable alternative. The cursor and radius setting are visible.
 - Separate paper and ink paint layers, active-stroke/interaction repaint notifications, and repaint boundaries around stable layers.
@@ -25,7 +26,7 @@ For a browser, use `flutter run -d chrome`. For Android, connect a device with U
 
 ## Current limits
 
-This is not complete Notewise/Goodnotes parity. It does not yet provide a pixel-mask eraser, eraser layer filters, freeform lasso, resize/rotate handles, cross-page selection, shape recognition, ruler/protractor, editable text formatting, custom pressure curves, configurable pen presets, color/paper spacing controls, double-tap zoom, or a continuous scrolling/virtualized page stack. Pen rendering uses vector approximations and stored stroke samples; no frame-rate benchmark is claimed. Hardware palm rejection and stylus-button support depend on operating-system and browser APIs and are not guaranteed.
+This is not complete Notewise/Goodnotes parity. It does not yet provide a pixel-mask eraser, eraser layer filters, freeform lasso, resize/rotate handles, cross-page selection, shape recognition, ruler/protractor, editable text formatting, custom pressure curves, configurable pen presets, color/paper spacing controls, or a continuous scrolling/virtualized page stack. Pages are advanced discretely, with a new page appended when the user navigates beyond the current last page. Pen rendering uses vector approximations and stored stroke samples; no frame-rate benchmark is claimed. Hardware palm rejection and stylus-button support depend on operating-system and browser APIs and are not guaranteed.
 
 The marketplace has not been redesigned in this editor-first phase. No cloud accounts, sync, collaboration, OCR, handwriting recognition, audio capture, or AI features are provided.
 
@@ -42,7 +43,7 @@ flutter analyze
 flutter test
 ```
 
-Tests cover notebook serialization and copying, legacy storage migration, paper-layer cache invalidation, eraser clipping/metadata, notebook creation and search, drawing undo/redo, typed-note saving, and responsive layouts. Stylus hardware, native PDF, file-picker, and printing behavior still need validation on target devices.
+Tests cover notebook serialization and copying, legacy storage migration, paper-layer cache invalidation, eraser clipping/metadata, notebook creation and search, drawing undo/redo, typed-note saving, stylus-versus-viewport gesture behavior, pen controls, double-tap fit, automatic page navigation, and responsive layouts. Stylus hardware, native PDF, file-picker, and printing behavior still need validation on target devices.
 
 - `lib/app.dart`: notebook library, persistence migration, import/export, and per-notebook writes.
 - `lib/workspace.dart`: responsive notebook library and existing marketplace entry point.

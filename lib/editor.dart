@@ -33,6 +33,15 @@ class Editor extends StatefulWidget {
 class _EditorState extends State<Editor> {
   static const double pageWidth = 700;
   static const double pageHeight = 990;
+  static const Set<String> _inkTools = {
+    'Pen',
+    'Ballpoint',
+    'Fountain',
+    'Calligraphy',
+    'Pencil',
+    'Brush',
+    'Highlighter',
+  };
 
   int page = 0, color = 0xFF402C24;
   double width = 3, eraserRadius = 16;
@@ -49,11 +58,24 @@ class _EditorState extends State<Editor> {
   final ValueNotifier<int> inkRevision = ValueNotifier(0);
   late final TextEditingController body, title;
   final List<List<Mark>> undo = [], redo = [];
+  final Map<String, double> strokeWidths = {
+    'Pen': 3,
+    'Ballpoint': 2,
+    'Fountain': 3.5,
+    'Calligraphy': 4,
+    'Pencil': 2,
+    'Brush': 5,
+    'Highlighter': 12,
+  };
+  final Set<int> _touchPointers = {};
+  final Set<int> _stylusPointers = {};
+  bool _draggedTowardNextPage = false;
   Timer? saveTimer;
   bool didInitialFit = false;
   Size viewportSize = Size.zero;
 
   Sheet get sheet => widget.note.pages[page];
+  bool get isInkTool => _inkTools.contains(tool);
 
   final List<int> palette = const [
     0xFF402C24,
@@ -260,6 +282,10 @@ class _EditorState extends State<Editor> {
       event.kind == ui.PointerDeviceKind.invertedStylus;
 
   void down(PointerDownEvent event) {
+    if (event.kind == ui.PointerDeviceKind.touch) {
+      _touchPointers.add(event.pointer);
+    }
+    if (_isStylus(event)) _stylusPointers.add(event.pointer);
     if (busy || activePointer != null || !_isStylus(event) || tool == 'Pan') {
       return;
     }
@@ -386,6 +412,8 @@ class _EditorState extends State<Editor> {
   }
 
   void finishPointer(PointerEvent event) {
+    _touchPointers.remove(event.pointer);
+    _stylusPointers.remove(event.pointer);
     if (event.pointer != activePointer) return;
     activePointer = null;
     if (active != null) {
@@ -851,6 +879,57 @@ class _EditorState extends State<Editor> {
     ),
   );
 
+  Future<void> _showStrokeWidth() async {
+    if (!isInkTool) return;
+    final selectedTool = tool;
+    final maximum = selectedTool == 'Highlighter' || selectedTool == 'Brush'
+        ? 22.0
+        : 12.0;
+    var value = width.clamp(.8, maximum).toDouble();
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: cream,
+      builder: (context) => StatefulBuilder(
+        builder: (context, updateSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$selectedTool stroke width',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Slider(
+                value: value,
+                min: .8,
+                max: maximum,
+                onChanged: (next) {
+                  updateSheet(() => value = next);
+                  setState(() {
+                    width = next;
+                    strokeWidths[selectedTool] = next;
+                  });
+                },
+              ),
+              Row(
+                children: [
+                  Text('${value.toStringAsFixed(value < 2 ? 1 : 0)} px'),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _toolBar() => Container(
     height: 58,
     margin: const EdgeInsets.fromLTRB(8, 7, 8, 2),
@@ -875,6 +954,9 @@ class _EditorState extends State<Editor> {
                     } else {
                       setState(() {
                         tool = entry.key;
+                        if (_inkTools.contains(entry.key)) {
+                          width = strokeWidths[entry.key] ?? width;
+                        }
                         selected = null;
                       });
                     }
@@ -882,10 +964,32 @@ class _EditorState extends State<Editor> {
             selected: tool == entry.key,
             compact: true,
           );
-        }).toList(),
+        }).toList()..addAll(isInkTool ? _inkToolbarControls() : const []),
       ),
     ),
   );
+
+  List<Widget> _inkToolbarControls() => [
+    const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 7),
+      child: SizedBox(
+        height: 28,
+        child: VerticalDivider(width: 1, color: hairline),
+      ),
+    ),
+    ...palette.map(_colorDot),
+    const SizedBox(width: 2),
+    button('Adjust stroke width for $tool', Icons.line_weight_rounded, () {
+      _showStrokeWidth();
+    }, compact: true),
+    Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Text(
+        '${width.toStringAsFixed(width < 2 ? 1 : 0)} px',
+        style: const TextStyle(fontSize: 11, color: muted),
+      ),
+    ),
+  ];
 
   Widget _colorDot(int value) => Padding(
     padding: const EdgeInsets.only(right: 8),
@@ -925,38 +1029,12 @@ class _EditorState extends State<Editor> {
         ),
       );
     }
-    final isInk = [
-      'Pen',
-      'Ballpoint',
-      'Fountain',
-      'Calligraphy',
-      'Pencil',
-      'Brush',
-      'Highlighter',
-    ].contains(tool);
     return Container(
       height: 54,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(
         children: [
-          if (isInk) ...[
-            ...palette.map(_colorDot),
-            const SizedBox(width: 3),
-            const Icon(Icons.line_weight_rounded, size: 17, color: muted),
-            SizedBox(
-              width: 130,
-              child: Slider(
-                value: width,
-                min: .8,
-                max: tool == 'Highlighter' || tool == 'Brush' ? 22 : 12,
-                onChanged: (value) => setState(() => width = value),
-              ),
-            ),
-            Text(
-              '${width.toStringAsFixed(width < 2 ? 1 : 0)} px',
-              style: const TextStyle(fontSize: 11, color: muted),
-            ),
-          ] else if (tool == 'Eraser') ...[
+          if (tool == 'Eraser') ...[
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(value: 'Precision', label: Text('Partial')),
@@ -1157,6 +1235,56 @@ class _EditorState extends State<Editor> {
     if (choice == 'reset') _resetZoom();
   }
 
+  void _onCanvasInteractionStart(ScaleStartDetails details) {
+    _draggedTowardNextPage = false;
+  }
+
+  void _onCanvasInteractionUpdate(ScaleUpdateDetails details) {
+    final canNavigateByTouch = _touchPointers.isNotEmpty;
+    final canNavigateByStylus = tool == 'Pan' && _stylusPointers.isNotEmpty;
+    if (!canNavigateByTouch && !canNavigateByStylus) return;
+
+    final delta = details.focalPointDelta;
+    final scale = transform.value.getMaxScaleOnAxis();
+    if ((details.scale - 1).abs() < .005) _panViewportBy(delta, scale);
+
+    if ((details.scale - 1).abs() < .005 && delta.dy < -2) {
+      _draggedTowardNextPage = true;
+    }
+  }
+
+  void _panViewportBy(Offset delta, double scale) {
+    final matrix = transform.value;
+    final minX = math.min(viewportSize.width - pageWidth * scale - 500, 500.0);
+    final minY = math.min(
+      viewportSize.height - pageHeight * scale - 500,
+      500.0,
+    );
+    final x = (matrix.entry(0, 3) + delta.dx).clamp(minX, 500.0);
+    final y = (matrix.entry(1, 3) + delta.dy).clamp(minY, 500.0);
+    transform.value = Matrix4.identity()
+      ..translateByDouble(x, y, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1);
+  }
+
+  void _onCanvasInteractionEnd(ScaleEndDetails details) {
+    _rememberZoom();
+    if (!_draggedTowardNextPage) return;
+    _draggedTowardNextPage = false;
+
+    final scale = transform.value.getMaxScaleOnAxis();
+    final bottom = transform.value.entry(1, 3) + pageHeight * scale;
+    if (bottom >= viewportSize.height - 32) return;
+
+    widget.note.zoomY = 12 / viewportSize.height;
+    if (page < widget.note.pages.length - 1) {
+      changePage(page + 1);
+      save();
+    } else {
+      addPage();
+    }
+  }
+
   Widget _canvas() => Expanded(
     child: ColoredBox(
       color: const Color(0xFFF0E5D9),
@@ -1186,93 +1314,102 @@ class _EditorState extends State<Editor> {
           return Stack(
             children: [
               Positioned.fill(
-                child: InteractiveViewer(
-                  transformationController: transform,
-                  panEnabled: true,
-                  scaleEnabled: true,
-                  minScale: .25,
-                  maxScale: 5,
-                  constrained: false,
-                  boundaryMargin: const EdgeInsets.all(500),
-                  onInteractionEnd: (_) => _rememberZoom(),
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: down,
-                    onPointerMove: move,
-                    onPointerHover: hover,
-                    onPointerUp: finishPointer,
-                    onPointerCancel: finishPointer,
-                    child: SizedBox(
-                      width: pageWidth,
-                      height: pageHeight,
-                      child: RepaintBoundary(
-                        key: capture,
-                        child: Stack(
-                          clipBehavior: Clip.hardEdge,
-                          children: [
-                            Positioned.fill(
-                              child: RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: PagePainter(sheet, paperOnly: true),
-                                ),
-                              ),
-                            ),
-                            if (sheet.background != null)
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onDoubleTap: () => _fitCanvas(widthOnly: false),
+                  child: InteractiveViewer(
+                    transformationController: transform,
+                    panEnabled: false,
+                    scaleEnabled: true,
+                    minScale: .25,
+                    maxScale: 5,
+                    constrained: false,
+                    boundaryMargin: const EdgeInsets.all(500),
+                    onInteractionStart: _onCanvasInteractionStart,
+                    onInteractionUpdate: _onCanvasInteractionUpdate,
+                    onInteractionEnd: _onCanvasInteractionEnd,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: down,
+                      onPointerMove: move,
+                      onPointerHover: hover,
+                      onPointerUp: finishPointer,
+                      onPointerCancel: finishPointer,
+                      child: SizedBox(
+                        width: pageWidth,
+                        height: pageHeight,
+                        child: RepaintBoundary(
+                          key: capture,
+                          child: Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: [
                               Positioned.fill(
-                                child: Image.memory(
-                                  base64Decode(sheet.background!),
-                                  fit: BoxFit.contain,
-                                  gaplessPlayback: true,
-                                ),
-                              ),
-                            ...sheet.marks
-                                .where(
-                                  (mark) =>
-                                      mark.tool == 'Image' &&
-                                      mark.image != null &&
-                                      mark.points.isNotEmpty,
-                                )
-                                .map(
-                                  (mark) => Positioned(
-                                    left: mark.points.first.dx,
-                                    top: mark.points.first.dy,
-                                    width: 240,
-                                    height: 180,
-                                    child: Image.memory(
-                                      base64Decode(mark.image!),
-                                      fit: BoxFit.contain,
-                                      gaplessPlayback: true,
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: PagePainter(
+                                      sheet,
+                                      paperOnly: true,
                                     ),
                                   ),
                                 ),
-                            Positioned.fill(
-                              child: RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: PagePainter(
-                                    sheet,
-                                    marksOnly: true,
-                                    revision: inkRevision.value,
-                                    repaint: inkRevision,
+                              ),
+                              if (sheet.background != null)
+                                Positioned.fill(
+                                  child: Image.memory(
+                                    base64Decode(sheet.background!),
+                                    fit: BoxFit.contain,
+                                    gaplessPlayback: true,
+                                  ),
+                                ),
+                              ...sheet.marks
+                                  .where(
+                                    (mark) =>
+                                        mark.tool == 'Image' &&
+                                        mark.image != null &&
+                                        mark.points.isNotEmpty,
+                                  )
+                                  .map(
+                                    (mark) => Positioned(
+                                      left: mark.points.first.dx,
+                                      top: mark.points.first.dy,
+                                      width: 240,
+                                      height: 180,
+                                      child: Image.memory(
+                                        base64Decode(mark.image!),
+                                        fit: BoxFit.contain,
+                                        gaplessPlayback: true,
+                                      ),
+                                    ),
+                                  ),
+                              Positioned.fill(
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: PagePainter(
+                                      sheet,
+                                      marksOnly: true,
+                                      revision: inkRevision.value,
+                                      repaint: inkRevision,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            Positioned.fill(
-                              child: RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: InteractionPainter(
-                                    active: active,
-                                    selection: selected == null
-                                        ? null
-                                        : bounds(selected!),
-                                    eraserCursor: eraserCursor,
-                                    eraserRadius: eraserRadius,
-                                    revision: liveRevision,
+                              Positioned.fill(
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: InteractionPainter(
+                                      active: active,
+                                      selection: selected == null
+                                          ? null
+                                          : bounds(selected!),
+                                      eraserCursor: eraserCursor,
+                                      eraserRadius: eraserRadius,
+                                      revision: liveRevision,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
