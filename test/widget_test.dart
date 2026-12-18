@@ -1,0 +1,118 @@
+import 'dart:convert';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:inkwell/app.dart';
+import 'package:inkwell/editor.dart';
+import 'package:inkwell/models.dart';
+import 'preview_test.dart' show fonts;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(fonts);
+  test('Notebook serialization preserves content and independent copies', () {
+    final note = Notebook(
+      id: 'a',
+      title: 'Research',
+      pages: [
+        Sheet(
+          marks: [
+            Mark('Pen', 0xFF000000, 3, [const Offset(10, 20)], pressures: [.6]),
+          ],
+        ),
+      ],
+    );
+    final restored = Notebook.fromJson(jsonDecode(jsonEncode(note.toJson())));
+    expect(restored.pages.first.marks.first.pressures, [.6]);
+    final copy = restored.duplicate();
+    copy.pages.first.marks.first.points.add(const Offset(30, 40));
+    expect(restored.pages.first.marks.first.points.length, 1);
+    expect(copy.id, isNot(restored.id));
+  });
+  testWidgets('Library search and notebook creation', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const InkwellApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Your notebooks'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'learning');
+    await tester.pumpAndSettle();
+    expect(find.text('Things I’m learning'), findsOneWidget);
+    expect(find.text('Design things that feel good'), findsNothing);
+    await tester.tap(find.text('New notebook'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Notebook title'),
+      'Test notebook',
+    );
+    await tester.tap(find.text('Create notebook'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Editor), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Canvas draws, undoes, redoes and saves typed notes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final note = Notebook(id: 'test', title: 'Test');
+    var saves = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Editor(
+          note: note,
+          onSave: () async {
+            saves++;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final paper = find.byWidgetPredicate(
+      (w) =>
+          w is CustomPaint &&
+          w.painter is PagePainter &&
+          (w.painter as PagePainter).paperOnly,
+    );
+    final origin = tester.getTopLeft(paper);
+    await tester.dragFrom(origin + const Offset(40, 40), const Offset(100, 70));
+    await tester.pumpAndSettle();
+    expect(note.pages.first.marks.length, 1);
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(note.pages.first.marks, isEmpty);
+    await tester.tap(find.byTooltip('Redo'));
+    await tester.pumpAndSettle();
+    expect(note.pages.first.marks.length, 1);
+    await tester.tap(find.text('Notes'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField && w.maxLines == null),
+      'A saved thought',
+    );
+    await tester.pumpAndSettle();
+    expect(note.body, 'A saved thought');
+    expect(saves, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Phone library and editor have no layout errors', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const InkwellApp());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('A little room for big ideas'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Editor), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+

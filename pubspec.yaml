@@ -1,0 +1,28 @@
+name: inkwell
+description: A thoughtful local-first handwriting and notes workspace.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.3
+  file_picker: ^10.3.3
+  pdf: ^3.11.3
+  printing: ^5.14.2
+  image: 4.5.4
+  material_ui: 1.1.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
+    - family: Editorial
+      fonts:
+        - asset: assets/fonts/DMSerifDisplay.ttf
